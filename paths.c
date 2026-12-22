@@ -11,6 +11,9 @@
 #include <stdint.h>
 #include <mach-o/dyld.h>
 #endif
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #ifndef PATH_MAX
 #define PATH_MAX 4096
@@ -46,6 +49,12 @@ static void exe_dir(char *out, size_t size) {
     char real[PATH_MAX];
     if (realpath(buf, real)) snprintf(buf, sizeof buf, "%s", real);
   }
+#elif defined(_WIN32)
+  DWORD n = GetModuleFileNameA(NULL, buf, sizeof buf);
+  char *c;
+  if (n == 0 || n >= sizeof buf) return;
+  for (c = buf; *c; c++)  /* the rest of this file splits at '/' */
+    if (*c == '\\') *c = '/';
 #else
   ssize_t n = readlink("/proc/self/exe", buf, sizeof buf - 1);
   if (n <= 0) return;
@@ -92,6 +101,11 @@ const char *user_dir(void) {
   char levels[PATH_MAX];
   const char *env;
   if (dir[0]) return dir;
+#ifdef _WIN32
+  if ((env = getenv("APPDATA")) && *env)
+    snprintf(dir, sizeof dir, "%s/blocks", env);
+  else
+#endif
   if ((env = getenv("XDG_DATA_HOME")) && *env)
     snprintf(dir, sizeof dir, "%s/blocks", env);
   else if ((env = getenv("HOME")) && *env)
@@ -126,6 +140,10 @@ const char *player_name(void) {
   const char *n;
   if ((n = getenv("USER")) && *n) return n;
   if ((n = getenv("LOGNAME")) && *n) return n;
+#ifdef _WIN32
+  if ((n = getenv("USERNAME")) && *n) return n;
+#else
   if ((n = getlogin()) && *n) return n;
+#endif
   return "player";
 }
